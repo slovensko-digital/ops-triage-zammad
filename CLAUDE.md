@@ -22,3 +22,11 @@ matching file:
 
 Triggers and rules changed in the Zammad admin UI count too: they are not in
 this repo, so the docs are their only record.
+
+## PR preview environments
+
+A preview environment is made only for an `ops-portal` PR. It runs Triage and
+the Backoffice Malacky from the branch with the same name in their repos (`main`
+when there is none). To try a change from this repo in a preview, open the
+`ops-portal` PR (the docs update, or an empty commit) from a branch with exactly
+the same name as this one.
