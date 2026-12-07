@@ -16,6 +16,15 @@ One stack runs with 1.5 GB of Docker Desktop memory, a second Zammad (e.g. a Bac
 
 To click through together with the portal, follow "Local Triage" in the [ops-portal README](https://github.com/slovensko-digital/ops-portal#local-triage). The portal's `bin/ops` starts Triage with `docker-compose.ops-postgres.yml`: instead of its own `zammad-postgresql`, Triage then keeps its database `ops_triage_development` in the portal's Postgres, next to the portal's and the Backoffices' databases (`postgresql://ops:ops@localhost:5432/ops_triage_development`). Plain `docker compose up` keeps its own Postgres, so the data of the two is not shared.
 
+## Tests
+
+The tests in `test/` (Minitest, the Zammad image has no RSpec) run inside a running Triage, which mounts the folder at `/opt/ops-test`. Each test is rolled back, so the database keeps nothing. The Fresh install workflow runs them on every pull request.
+
+```
+docker compose exec -T zammad-railsserver bundle exec rails r /opt/ops-test/run.rb
+docker compose exec -T zammad-railsserver bundle exec rails r /opt/ops-test/run.rb -n /value_completion/
+```
+
 ## Opsi API
 
 Opsi, the team's Slack assistant ([slovensko-digital/opsi-bot](https://github.com/slovensko-digital/opsi-bot)), reads tickets through a private API, so it can tell whether something went wrong on a ticket or there is a bug. It takes `OPSI_API_TOKEN` as a Bearer header (`zammad/app/controllers/ops/opsi/`, routes in `zammad/config/routes/ops_opsi.rb`):

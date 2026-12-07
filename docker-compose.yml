@@ -59,6 +59,8 @@ x-shared:
       - zammad-storage:/opt/zammad/storage
       - ./dev/mail_catcher.rb:/opt/zammad/config/initializers/zz_ops_dev_mail_catcher.rb:ro
       - ./dev:/opt/ops-dev:ro
+      # tests, run with: docker compose exec -T zammad-railsserver bundle exec rails r /opt/ops-test/run.rb
+      - ./test:/opt/ops-test:ro
     depends_on:
       zammad-init:
         condition: service_completed_successfully
