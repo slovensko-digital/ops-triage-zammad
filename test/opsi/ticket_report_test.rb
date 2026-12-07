@@ -99,6 +99,21 @@ class Ops::Opsi::TicketReportTest < OpsTest
     assert_equal 'system', users['1']['kind']
   end
 
+  def test_a_mention_keeps_only_the_id_of_its_user
+    mention = Mention.create!(mentionable: @ticket, user: @other_agent)
+    mention.update!(user: @agent)
+    result = report
+
+    created = result['history'].find { |entry| entry['object'] == 'Mention' && entry['type'] == 'created' }
+    assert_equal @other_agent.id.to_s, created['value_to']
+
+    updated = result['history'].find { |entry| entry['object'] == 'Mention' && entry['type'] == 'updated' }
+    assert updated, 'Zammad logs the update of a mention'
+    assert updated['values_hidden']
+    refute updated.key?('value_to')
+    assert_none_exposed result, SECRETS
+  end
+
   def test_links_to_the_portal_issue_and_the_linked_tickets
     resolution = Ticket.create!(title: 'Odpoveď pre pána Nováka', group: @group, customer: @customer,
                                 state: Ticket::State.find_by!(name: 'new'), priority: Ticket::Priority.first,

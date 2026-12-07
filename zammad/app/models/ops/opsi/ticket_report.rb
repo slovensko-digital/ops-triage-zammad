@@ -104,12 +104,18 @@ class Ops::Opsi::TicketReport
   end
 
   def values_allowed?(entry)
-    # A mention's value is the ID of the user mentioned.
-    return true if entry['object'] == 'Mention'
-    # Recipients of an email or a notification, the text of a checklist and anything else are hidden.
+    # Recipients of an email or a notification, tags, the text of a checklist and anything else are hidden.
     return false if %w[created updated set].exclude?(entry['type'])
+    # A mention keeps only the ID of the user mentioned, which it logs when it is created. Any other mention entry,
+    # e.g. an update of its user, holds the user's name.
+    return mention_user_id?(entry) if entry['object'] == 'Mention'
 
     HISTORY_VALUES.fetch(entry['object'], []).include?(entry['attribute'])
+  end
+
+  def mention_user_id?(entry)
+    entry['type'] == 'created' && entry['attribute'].blank? && entry['value_from'].blank? &&
+      entry['value_to'].to_s.match?(%r{\A\d+\z})
   end
 
   def user_ids(articles, history)
