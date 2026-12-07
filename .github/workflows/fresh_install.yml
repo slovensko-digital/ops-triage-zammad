@@ -32,6 +32,10 @@ jobs:
             puts "OK: admin #{user.email} exists, roles: #{user.roles.map(&:name).join(", ")}"
           '
 
+      # Minitest in the running Triage, see test/run.rb.
+      - name: Run tests
+        run: docker compose exec -T zammad-railsserver bundle exec rails r /opt/ops-test/run.rb
+
       - name: Dump logs
         if: always()
         run: docker compose logs --no-color

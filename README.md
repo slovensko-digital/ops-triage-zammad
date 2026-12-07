@@ -16,6 +16,28 @@ One stack runs with 1.5 GB of Docker Desktop memory, a second Zammad (e.g. a Bac
 
 To click through together with the portal, follow "Local Triage" in the [ops-portal README](https://github.com/slovensko-digital/ops-portal#local-triage). The portal's `bin/ops` starts Triage with `docker-compose.ops-postgres.yml`: instead of its own `zammad-postgresql`, Triage then keeps its database `ops_triage_development` in the portal's Postgres, next to the portal's and the Backoffices' databases (`postgresql://ops:ops@localhost:5432/ops_triage_development`). Plain `docker compose up` keeps its own Postgres, so the data of the two is not shared.
 
+## Tests
+
+The tests in `test/` (Minitest, the Zammad image has no RSpec) run inside a running Triage, which mounts the folder at `/opt/ops-test`. Each test is rolled back, so the database keeps nothing. The Fresh install workflow runs them on every pull request.
+
+```
+docker compose exec -T zammad-railsserver bundle exec rails r /opt/ops-test/run.rb
+docker compose exec -T zammad-railsserver bundle exec rails r /opt/ops-test/run.rb -n /value_completion/
+```
+
+## Opsi API
+
+Opsi, the team's Slack assistant ([slovensko-digital/opsi-bot](https://github.com/slovensko-digital/opsi-bot)), reads tickets through a private API, so it can tell whether something went wrong on a ticket or there is a bug. It takes `OPSI_API_TOKEN` as a Bearer header (`zammad/app/controllers/ops/opsi/`, routes in `zammad/config/routes/ops_opsi.rb`):
+
+| Endpoint | Returns |
+|---|---|
+| `GET /api/v1/opsi/tickets/:id` | A ticket: its state and fields, articles, history, users and links (`Ops::Opsi::TicketReport`) |
+| `GET /api/v1/opsi/tickets/by_number/:number` | The same by number, e.g. `T-0123`, `R-0123` |
+| `GET /api/v1/opsi/triggers/:id` | A trigger: when it fires, its conditions and actions (`Ops::Opsi::RuleReport`) |
+| `GET /api/v1/opsi/schedulers/:id` | A scheduler, the same plus its time plan and last run |
+
+Only IDs, states and dates: never a person's name, an email address or text a person wrote (title, description, address, article bodies, recipients), and not the names of triggers, which are free text too. Users are IDs with their kind (`agent`, `customer`, `responsible_subject`, `portal`, `system`), roles and organization. A history entry keeps its values only for the attributes in `HISTORY_VALUES`, so a new custom field stays hidden until it is added there. The same for rules: their conditions and actions keep a value only for the attributes in `SHOWN_ATTRIBUTES` (IDs and select keys), any other value (a title, a tag, an email's subject and body, a user's name) is `[hidden]`. A change made by a trigger or scheduler names it as `source` (type and ID). `links` points to the portal issue (`ops_issue_identifier`) and the linked tickets: a triage ticket (T-) and its resolution ticket (R-).
+
 ## First time deployment
 
 ```
