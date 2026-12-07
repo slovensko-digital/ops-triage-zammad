@@ -144,32 +144,59 @@ class Ops::Opsi::TicketReport
     end
   end
 
-  # Where else to look: the issue on the portal and the linked tickets (a triage ticket T- and its resolution R-).
+  # Where else to look: the issue on the portal, the update a verification ticket (U-) checks, and the linked tickets
+  # (a triage ticket T-, its resolution ticket R-, the verification tickets of its updates).
   def links
     {
-      portal_issue: portal_issue,
-      tickets:      linked_tickets,
+      portal_issue:  portal_issue,
+      portal_update: portal_update,
+      tickets:       linked_tickets,
     }.compact
   end
 
+  # A verification ticket holds the update's ID in ops_issue_identifier (the portal's Issues::Update#ticket_number), so
+  # its issue is the one of the T- or R- ticket it is linked to.
   def portal_issue
-    id = @ticket[:ops_issue_identifier].to_s
-    return if !id.match?(%r{\A\d+\z})
+    id = verification? ? linked_issue_identifier : issue_identifier(@ticket)
+    return if !id
 
     portal = ENV['OPS_PORTAL_PUBLIC_URL'].presence || ENV['OPS_PORTAL_URL'].presence
     {
-      id:  id.to_i,
+      id:  id,
       api: portal && File.join(portal, "api/v1/opsi/issues/#{id}"),
     }.compact
   end
 
-  def linked_tickets
-    links = Link.list(link_object: 'Ticket', link_object_value: @ticket.id).select { |link| link['link_object'] == 'Ticket' }
-    tickets = Ticket.where(id: links.pluck('link_object_value')).index_by(&:id)
-    links.filter_map do |link|
-      ticket = tickets[link['link_object_value']]
-      next if !ticket
+  def portal_update
+    id = verification? && issue_identifier(@ticket)
+    id ? { id: id } : nil
+  end
 
+  def verification?
+    @ticket[:process_type] == 'portal_issue_verification'
+  end
+
+  def linked_issue_identifier
+    issue_tickets = linked.map(&:last).select { |ticket| ticket[:process_type].in?(%w[portal_issue_triage portal_issue_resolution]) }
+    issue_tickets.filter_map { |ticket| issue_identifier(ticket) }.first
+  end
+
+  def issue_identifier(ticket)
+    id = ticket[:ops_issue_identifier].to_s
+    id.to_i if id.match?(%r{\A\d+\z})
+  end
+
+  # The links of this ticket to other tickets, each as [link, ticket].
+  def linked
+    @linked ||= begin
+      links = Link.list(link_object: 'Ticket', link_object_value: @ticket.id).select { |link| link['link_object'] == 'Ticket' }
+      tickets = Ticket.where(id: links.pluck('link_object_value')).index_by(&:id)
+      links.filter_map { |link| tickets[link['link_object_value']]&.then { |ticket| [link, ticket] } }
+    end
+  end
+
+  def linked_tickets
+    linked.map do |link, ticket|
       {
         relation: link['link_type'],
         id:       ticket.id,
