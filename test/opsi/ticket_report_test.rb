@@ -128,6 +128,25 @@ class Ops::Opsi::TicketReportTest < OpsTest
     assert linked['api'].end_with?("/api/v1/opsi/tickets/#{resolution.id}")
   end
 
+  def test_a_verification_ticket_links_the_issue_of_its_ticket_and_its_update
+    @ticket.update!(process_type: 'portal_issue_resolution')
+    verification = Ticket.create!(title: 'Aktualizácia podnetu', group: @group, customer: @customer,
+                                  state: Ticket::State.find_by!(name: 'new'), priority: Ticket::Priority.first,
+                                  process_type: 'portal_issue_verification', ops_issue_identifier: '50618')
+    Link.add(link_type: 'parent', link_object_source: 'Ticket', link_object_source_value: @ticket.id,
+             link_object_target: 'Ticket', link_object_target_value: verification.id)
+    links = JSON.parse(Ops::Opsi::TicketReport.new(verification.reload).as_json.to_json)['links']
+
+    assert_equal 300_300, links['portal_issue']['id'], 'the issue of the R- ticket, not the update'
+    assert links['portal_issue']['api'].end_with?('/api/v1/opsi/issues/300300') if links['portal_issue']['api']
+    assert_equal({ 'id' => 50_618 }, links['portal_update'])
+    assert_equal [@ticket.id], links['tickets'].pluck('id')
+  end
+
+  def test_an_issue_ticket_has_no_portal_update
+    refute report['links'].key?('portal_update')
+  end
+
   def test_exposes_none_of_the_texts
     add_article
     add_article(internal: true, body: 'Poznámka o pánovi Novákovi', subject: 'Odpoveď pre pána Nováka')
