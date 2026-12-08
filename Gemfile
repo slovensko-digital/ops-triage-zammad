@@ -1,3 +1,3 @@
 source "https://rubygems.org"
 
-gem "kamal", "~> 2.7"
+gem "kamal", "~> 2.12"

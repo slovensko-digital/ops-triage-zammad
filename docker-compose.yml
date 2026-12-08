@@ -41,6 +41,8 @@ x-shared:
       LETSENCRYPT_HOST:
       LETSENCRYPT_EMAIL:
       # custom ENVS
+      # local development: all outgoing emails go to Mailpit (see dev/mail_catcher.rb)
+      MAIL_CATCHER_SMTP: ${MAIL_CATCHER_SMTP:-zammad-mailpit:1025}
 
     env_file:
       - path: .env.sample
@@ -55,10 +57,23 @@ x-shared:
 
     volumes:
       - zammad-storage:/opt/zammad/storage
+      - ./dev/mail_catcher.rb:/opt/zammad/config/initializers/zz_ops_dev_mail_catcher.rb:ro
+      - ./dev:/opt/ops-dev:ro
+      # tests, run with: docker compose exec -T zammad-railsserver bundle exec rails r /opt/ops-test/run.rb
+      - ./test:/opt/ops-test:ro
     depends_on:
-      - zammad-memcached
-      - zammad-postgresql
-      - zammad-redis
+      zammad-init:
+        condition: service_completed_successfully
+      zammad-mailpit:
+        condition: service_started
+      zammad-memcached:
+        condition: service_started
+      # off when the local stack shares the portal's Postgres, see docker-compose.ops-postgres.yml
+      zammad-postgresql:
+        condition: service_started
+        required: false
+      zammad-redis:
+        condition: service_started
 
 services:
 #  zammad-backup:
@@ -120,9 +135,29 @@ services:
     <<: *zammad-service
     command: ["zammad-init"]
     depends_on:
-      - zammad-postgresql
-    restart: on-failure
+      zammad-mailpit:
+        condition: service_started
+      zammad-memcached:
+        condition: service_started
+      zammad-postgresql:
+        condition: service_started
+        required: false
+      zammad-redis:
+        condition: service_started
+    restart: ${INIT_RESTART:-on-failure}
     user: 0:0
+
+  # local development only: email channel for trigger emails, admin API token and a volunteer, see dev/setup.rb
+  zammad-dev-setup:
+    <<: *zammad-service
+    command: ["bundle", "exec", "rails", "r", "/opt/ops-dev/setup.rb"]
+    restart: on-failure
+
+  zammad-mailpit:
+    image: axllent/mailpit:${MAILPIT_VERSION:-v1.27}
+    restart: ${RESTART:-always}
+    ports:
+      - "${MAILPIT_EXPOSE_PORT:-8025}:8025"
 
   zammad-memcached:
     command: memcached -m 256M
@@ -138,6 +173,12 @@ services:
       - "${NGINX_EXPOSE_PORT:-8080}:${NGINX_PORT:-8080}"
     depends_on:
       - zammad-railsserver
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:${NGINX_PORT:-8080}/api/v1/signshow"]
+      interval: 5s
+      timeout: 5s
+      retries: 3
+      start_period: 10m
 
   zammad-postgresql:
     environment:

@@ -137,7 +137,7 @@ OPS_CATEGORIES_MAP = {
     "protiparkovacia zábrana/stĺpik/biskupský klobúk": [ "chýbajúca", "poškodená", "posunutá" ],
   },
   "Osvetlenie": {
-    "osvetlenie": [ "nefunknčné", "poškodený stĺp", "chýbajúce", "nedostatočné", "nevhodné (silné a pod.)" ],
+    "osvetlenie": [ "nefunkčné", "poškodený stĺp", "chýbajúce", "nedostatočné", "nevhodné (silné a pod.)" ],
   },
   "Kanalizácia": {
     "kanalizáčná vpusť": [ "upchatá", "chýbajúci kanalizačný poklop", "poškodený kanalizačný poklop", "havária kanalizačného potrubia" ],
@@ -235,7 +235,7 @@ def setup_admin_user
   }
 
   request = RequestMock.new('127.0.0.1', { 'HTTP_ACCEPT_LANGUAGE' => ENV.fetch('DEFAULT_LOCALE', 'sk') })
-  Service::User::AddFirstAdmin.new.execute(user_data: admin_user_data, request: request)
+  Service::User::AddFirstAdmin.new(user_data: admin_user_data, request: request).execute
 end
 
 def setup_google_oauth
@@ -254,6 +254,19 @@ namespace :ops do
     desc "Migrates triage environment"
     task migrate: :environment do
       next unless User.any?
+
+      # Kamal replaces every container on deploy, so Zammad's self-restart is not needed.
+      # With it on, a migration that adds a ticket field makes Puma kill itself in a loop
+      # for 5 minutes, longer than deploy_timeout:
+      # - the migration's migration_execute calls AppVersion.trigger_restart, which sets
+      #   app_version to T and a Redis restart key T for 5 minutes;
+      # - this task runs in zammad-init on every boot and re-adds existing fields, so the
+      #   migration_execute calls below bump app_version to T' (trigger_browser_reload);
+      # - Puma boots with T' != T and kills itself; the next boot bumps app_version again.
+      # migration_execute(false) below would stop the bump, but old containers restarting
+      # on the restart key run the old init and bump it anyway, so we turn auto_shutdown off.
+      # See https://github.com/slovensko-digital/ops-triage-zammad/pull/132
+      Setting.set('auto_shutdown', false)
 
       puts "Migrating triage environment..."
       if User.count <= 2
@@ -357,8 +370,14 @@ namespace :ops do
       token.persistent = true
       token.user_id = tech_user.id
       token.preferences = {"permission"=>["admin.user", "admin.group", "report", "ticket.agent", "admin.ticket"]}
-      token.token = ENV.fetch('API_TOKEN', SecureRandom.urlsafe_base64(48))
       token.save!
+
+      # The token value is set only after the token exists. When Zammad creates a token it replaces
+      # any assigned value with a random one (before_create :generate_token,
+      # https://github.com/zammad/zammad/blob/7.2.0/app/models/token.rb#L7), so on a fresh install
+      # API_TOKEN assigned before save! would be lost.
+      api_token = ENV.fetch('API_TOKEN', SecureRandom.urlsafe_base64(48))
+      token.update!(token: api_token) if token.token != api_token
 
       ObjectManager::Attribute.add(
         object: 'Ticket',
@@ -903,6 +922,29 @@ namespace :ops do
         flow.created_by_id = 1
       end.save!
 
+      # The signed preview link also opens issues only their author can see (in triage, rejected, duplicate, ...).
+      # When the portal has sent it, it takes portal_url's place in the sidebar (same label and position), so the
+      # change is invisible to volunteers. Tickets without it keep portal_url. Runs after the setup workflows (150).
+      CoreWorkflow.find_or_initialize_by(name: 'ops - ticket - show portal preview url instead of portal url').tap do |flow|
+        flow.object = "Ticket"
+        flow.preferences = { "screen" => [ "edit" ] }
+        flow.condition_saved = {
+          "ticket.origin" => { "operator" => "is", "value" => [ "portal" ] },
+          "ticket.portal_preview_url" => { "operator" => "is set", "value" => [] }
+        }
+        flow.condition_selected = {}
+        flow.perform = {
+          "ticket.portal_url" => { "operator" => "hide", "hide" => "true" },
+          "ticket.portal_preview_url" => { "operator" => "show", "show" => "true" }
+        }
+        flow.active = true
+        flow.stop_after_match = false
+        flow.changeable = true # TODO consider hiding from end users
+        flow.priority = 160
+        flow.updated_by_id = 1
+        flow.created_by_id = 1
+      end.save!
+
       CoreWorkflow.find_or_initialize_by(name: 'ops - read-only ticket attributes').tap do |flow|
         flow.object = "Ticket"
         flow.preferences = { "screen" => [ "edit" ] }
@@ -915,6 +957,7 @@ namespace :ops do
           "ticket.responsible_subject_changed_at" => { "operator" => "set_readonly", "set_readonly" => "true" },
           "ticket.portal_url" => { "operator" => "set_readonly", "set_readonly" => "true" },
           "ticket.portal_duplicates_url" => { "operator" => "set_readonly", "set_readonly" => "true" },
+          "ticket.portal_preview_url" => { "operator" => "set_readonly", "set_readonly" => "true" },
           "ticket.citizen_last_contact_at" => { "operator" => "set_readonly", "set_readonly" => "true" },
           "ticket.responsible_subject_last_contact_at" => { "operator" => "set_readonly", "set_readonly" => "true" },
         }
@@ -1433,7 +1476,6 @@ namespace :ops do
             "body" => "<div>Na portáli Odkaz pre starostu vám bola adresovaná neverejná pochvala.</div><div><br></div>" \
               "<div><b>Názov:</b>&nbsp;\#{ticket.title}<br><br></div>" \
               "<div><b>Text pochvaly:</b></div><div>\#{ticket.description}<br><br></div>" \
-              "<div>Odkaz na portál:&nbsp;\#{ticket.portal_url} <br><br></div>" \
               "<div><i>Na pochvalu nie je možné odpovedať.</i></div>",
             "internal" => "true",
             "recipient" => [ "userid_#{template_external_responsible_subject_user.id}" ],
