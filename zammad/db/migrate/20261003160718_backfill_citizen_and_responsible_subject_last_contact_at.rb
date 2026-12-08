@@ -3,7 +3,7 @@ class BackfillCitizenAndResponsibleSubjectLastContactAt < ActiveRecord::Migratio
     return unless Setting.exists?(name: 'system_init_done')
 
     Ticket
-      .where(origin: 'portal', citizen_last_contact_at: nil)
+      .where(process_type: 'portal_issue_resolution', citizen_last_contact_at: nil)
       .update_all(<<~SQL.squish)
         citizen_last_contact_at = (
           SELECT MAX(article.created_at)
@@ -20,8 +20,10 @@ class BackfillCitizenAndResponsibleSubjectLastContactAt < ActiveRecord::Migratio
         )
       SQL
 
+    # created_by_id != 1: the public Customer notes of the 800 triggers are made by the system user, and the trigger
+    # does not count them (triggers do not run on what a trigger made)
     Ticket
-      .where(origin: 'portal', responsible_subject_last_contact_at: nil)
+      .where(process_type: 'portal_issue_resolution', responsible_subject_last_contact_at: nil)
       .update_all(<<~SQL.squish)
         responsible_subject_last_contact_at = (
           SELECT MAX(article.created_at)
@@ -33,6 +35,7 @@ class BackfillCitizenAndResponsibleSubjectLastContactAt < ActiveRecord::Migratio
               #{Ticket::Article::Type.find_by_name("email").id},
               #{Ticket::Article::Type.find_by_name("note").id}
             )
+            AND article.created_by_id != 1
             AND article.id != (
               SELECT MIN(first_article.id)
               FROM ticket_articles first_article
