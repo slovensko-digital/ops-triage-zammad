@@ -113,6 +113,63 @@ ObjectManager::Attribute.add(
   updated_by_id: 1
 )
 
+# Set by the triggers '900 - ops - nastavenie času posledného kontaktu občana / zodpovedného subjektu', see triage.rake
+ObjectManager::Attribute.add(
+  object: 'Ticket',
+  name: 'citizen_last_contact_at',
+  display: 'Posledný kontakt občana',
+  data_type: 'datetime',
+  data_option: {
+    future: true,
+    past: true,
+    diff: nil,
+    default: nil,
+    null: true,
+    options: {},
+    relation: ''
+  },
+  active: true,
+  screens: {
+    create_middle: {
+      'ticket.agent' => { shown: false }
+    },
+    edit: {
+      'ticket.agent' => { shown: true }
+    },
+  },
+  position: 306,
+  created_by_id: 1,
+  updated_by_id: 1
+)
+
+ObjectManager::Attribute.add(
+  object: 'Ticket',
+  name: 'responsible_subject_last_contact_at',
+  display: 'Posledný kontakt zodpovedného subjektu',
+  data_type: 'datetime',
+  data_option: {
+    future: true,
+    past: true,
+    diff: nil,
+    default: nil,
+    null: true,
+    options: {},
+    relation: ''
+  },
+  active: true,
+  screens: {
+    create_middle: {
+      'ticket.agent' => { shown: false }
+    },
+    edit: {
+      'ticket.agent' => { shown: true }
+    },
+  },
+  position: 307,
+  created_by_id: 1,
+  updated_by_id: 1
+)
+
 ObjectManager::Attribute.add(
   object: 'Ticket',
   name: 'address_municipality',
