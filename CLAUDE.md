@@ -30,3 +30,8 @@ the Backoffice Malacky from the branch with the same name in their repos (`main`
 when there is none). To try a change from this repo in a preview, open the
 `ops-portal` PR (the docs update, or an empty commit) from a branch with exactly
 the same name as this one.
+
+Locally, the portal's `bin/worktree` (see "Work on several branches at once" in the
+[ops-portal README](https://github.com/slovensko-digital/ops-portal#work-on-several-branches-at-once)) follows the
+same rule: an environment for a branch gets a worktree of this repo on the branch of the same name, `bin/worktree new
+<branch> --triage` or `bin/worktree add triage` makes one.
