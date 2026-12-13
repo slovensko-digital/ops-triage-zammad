@@ -4,6 +4,8 @@
 #   docker compose -f docker-compose.yml [-f docker-compose.override.yml] -f docker-compose.ops-postgres.yml up -d
 #
 # One place to connect to every local database: postgresql://ops:ops@localhost:5432/ops_triage_development
+# A worktree environment of the portal (its bin/worktree) sets OPS_POSTGRES_DB to a database of its own, e.g.
+# ops_triage_development_<environment>, bin/ops sets it every time.
 # zammad-init creates the database on the first start. Plain docker compose up and the CI fresh install leave this
 # file out and keep their own zammad-postgresql.
 x-ops-postgres: &ops-postgres
@@ -11,7 +13,7 @@ x-ops-postgres: &ops-postgres
   POSTGRESQL_PORT: 5432
   POSTGRESQL_USER: ops
   POSTGRESQL_PASS: ops
-  POSTGRESQL_DB: ops_triage_development
+  POSTGRESQL_DB: ${OPS_POSTGRES_DB:-ops_triage_development}
 
 services:
   zammad-postgresql:
