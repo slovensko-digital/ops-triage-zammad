@@ -8,4 +8,5 @@ ActiveSupport.on_load(:after_initialize) do
   Ticket.prepend Ops::TicketExtensions
   Setting.singleton_class.prepend Ops::ImportRequest::SettingExtensions
   ApplicationController.prepend Ops::ImportRequest::ControllerExtensions
+  CreatesTicketArticles.prepend Ops::CreatesTicketArticlesExtensions
 end

@@ -74,7 +74,28 @@ class Ops::ImportRequestTest < OpsTest
     assert_equal 1, user_webhook_jobs(@customer)
   end
 
+  # the portal imports a responsible subject's replies as email articles, into a group without an email address
+  # (responsible_subjects:pre_activate) that the activation gives one
+  def test_an_import_request_saves_an_email_article_in_a_group_without_an_email_address
+    ticket = create_ticket(token: @tech_token, import: true)
+    assert_nil @group.reload.email_address
+
+    article = api(:post, '/api/v1/ticket_articles', token: @tech_token, import: true, params: email_article(ticket))
+    assert_equal 'email', Ticket::Article.find(article['id']).type.name
+
+    error = assert_raises(RuntimeError) do
+      api(:post, '/api/v1/ticket_articles', token: @tech_token, import: false, params: email_article(ticket))
+    end
+    assert_match 'This group has no email address configured for outgoing communication.', error.message
+    assert_nil @group.reload.email_address
+  end
+
   private
+
+  def email_article(ticket)
+    { ticket_id: ticket.id, body: 'Odpoveď mesta', content_type: 'text/plain', type: 'email', sender: 'Customer',
+      internal: false, created_at: CREATED_AT }
+  end
 
   def token_for(role_names, permissions)
     user = User.create!(firstname: 'Import', lastname: role_names.join, email: "import-#{SecureRandom.hex(4)}@example.org",
