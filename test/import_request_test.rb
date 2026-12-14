@@ -53,6 +53,27 @@ class Ops::ImportRequestTest < OpsTest
     assert_empty events_after
   end
 
+  # UserWebhookJob checks import_mode only when it runs, after the request, so Ops::UsersControllerExtensions doesn't
+  # enqueue it for an import request
+  def test_a_user_created_in_an_organization_by_an_import_request_is_not_sent_to_the_portal
+    organization = Organization.create!(name: "Import test #{SecureRandom.hex(4)}")
+
+    imported = create_user(organization:, import: true)
+    usual = create_user(organization:, import: false)
+
+    assert_equal 0, user_webhook_jobs(imported)
+    assert_equal 1, user_webhook_jobs(usual)
+  end
+
+  def test_a_user_updated_by_an_import_request_is_not_sent_to_the_portal
+    api(:put, "/api/v1/users/#{@customer.id}", token: @tech_token, import: true, params: { firstname: 'Imported' })
+    assert_equal 'Imported', @customer.reload.firstname
+    assert_equal 0, user_webhook_jobs(@customer)
+
+    api(:put, "/api/v1/users/#{@customer.id}", token: @tech_token, import: false, params: { firstname: 'Usual' })
+    assert_equal 1, user_webhook_jobs(@customer)
+  end
+
   private
 
   def token_for(role_names, permissions)
@@ -68,17 +89,42 @@ class Ops::ImportRequestTest < OpsTest
   end
 
   def create_ticket_here(token:, import:)
+    ticket = api_here(:post, '/api/v1/tickets', token:, import:, params: {
+      title: 'Imported issue', group_id: @group.id, customer_id: @customer.id, created_at: CREATED_AT,
+      article: { body: 'Text', type: 'note', internal: false, created_at: CREATED_AT }
+    })
+    Ticket.find(ticket['id'])
+  end
+
+  def create_user(organization:, import:)
+    user = api(:post, '/api/v1/users', token: @tech_token, import:, params: {
+      firstname: 'Import', lastname: 'Organization', email: "import-#{SecureRandom.hex(4)}@example.org",
+      organization_id: organization.id
+    })
+    User.find(user['id'])
+  end
+
+  def api(...)
+    Thread.new { api_here(...) }.value
+  end
+
+  # The parsed response of an API request made in this thread
+  def api_here(method, path, token:, import:, params:)
     session = ActionDispatch::Integration::Session.new(Rails.application)
     session.host = Setting.get('fqdn').split(':').first
     session.https! if Setting.get('http_type') == 'https'
     headers = { 'Authorization' => "Token token=#{token}", 'Content-Type' => 'application/json' }
     headers[Ops::ImportRequest::HEADER] = 'true' if import
-    session.post('/api/v1/tickets', headers:, params: {
-      title: 'Imported issue', group_id: @group.id, customer_id: @customer.id, created_at: CREATED_AT,
-      article: { body: 'Text', type: 'note', internal: false, created_at: CREATED_AT }
-    }.to_json)
-    raise "#{session.response.status}: #{session.response.body}" if session.response.status != 201
+    session.public_send(method, path, headers:, params: params.to_json)
+    raise "#{session.response.status}: #{session.response.body}" if !session.response.successful?
 
-    Ticket.find(JSON.parse(session.response.body)['id'])
+    JSON.parse(session.response.body)
+  end
+
+  # the UserWebhookJob jobs enqueued for the user
+  def user_webhook_jobs(user)
+    Delayed::Job.where('handler LIKE ?', '%UserWebhookJob%').count do |job|
+      job.payload_object.job_data['arguments'] == [{ '_aj_globalid' => user.to_global_id.to_s }]
+    end
   end
 end
