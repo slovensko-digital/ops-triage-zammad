@@ -2082,7 +2082,7 @@ namespace :ops do
         job.localization = "system"
         job.timezone = "system"
         job.note = "NEMENIŤ! Ak zodpovedný subjekt neodpovie na nový podnet do 15 dní, podnet sa označí ako neriešený a odošle sa notifikácia zodpovednému subjektu aj portálu.",
-        job.active = true
+        job.active = false
         job.updated_by_id = 1
         job.created_by_id = 1
       end.save!
