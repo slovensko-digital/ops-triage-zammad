@@ -49,7 +49,7 @@ accessories:
     options:
       memory: 4g
   metabase:
-    image: metabase/metabase:v0.63.14
+    image: metabase/metabase:v0.66.3
     roles:
       - web
       - worker
@@ -66,6 +66,7 @@ accessories:
         MB_DB_HOST: host.docker.internal
         MB_DB_DBNAME: metabaseappdb
         MB_DB_USER: metabase
+        JAVA_OPTS: "-XX:MaxRAMPercentage=40"
       secret:
         - MB_DB_PASS
     options:
